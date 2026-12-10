@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayPulse</title>
+<style>
+  :root {
+    --bg:#f5f7f9; --surface:#ffffff; --ink:#18232c; --muted:#5d6b77; --line:#dde3e8;
+    --accent:#0d6c86; --ok:#1b7f4b; --warn:#a96100; --bad:#b4321f; --info:#4a5d8f;
+    --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12181d; --surface:#1a2229; --ink:#e6ecf0; --muted:#93a1ad; --line:#2b363f;
+            --accent:#4cb4d1; --ok:#55c08a; --warn:#e0a24a; --bad:#ef7b69; --info:#8fa4dd; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 var(--font); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 24px; background:var(--surface); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; font-weight:700; letter-spacing:.2px; }
+  header .live { color:var(--ok); font-size:13px; }
+  header .spacer { flex:1; }
+  main { max-width:1200px; margin:0 auto; padding:20px 24px 48px; }
+  button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); border-color:var(--bad); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  input, select { font:inherit; padding:7px 10px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--ink); }
+  .login { max-width:340px; margin:80px auto; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:28px; display:grid; gap:12px; }
+  .login h2 { margin:0 0 4px; }
+  .hint { color:var(--muted); font-size:13px; }
+  .error { color:var(--bad); font-size:14px; min-height:20px; }
+  .stats { display:flex; gap:0; background:var(--surface); border:1px solid var(--line); border-radius:8px; margin-bottom:20px; overflow:hidden; flex-wrap:wrap; }
+  .stat { flex:1 1 120px; padding:12px 18px; border-right:1px solid var(--line); }
+  .stat:last-child { border-right:0; }
+  .stat b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .stat span { color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:1.4fr 1fr; gap:20px; align-items:start; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  section { background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+  section > h2 { font-size:15px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; }
+  section > h2 .spacer { flex:1; }
+  .pad { padding:16px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 16px; border-bottom:1px solid var(--line); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  th { font-weight:600; color:var(--muted); font-size:13px; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover, tbody tr.sel { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  .badge { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12px; font-weight:600; border:1px solid currentColor; }
+  .COMPLETED { color:var(--ok); } .DEBITED { color:var(--warn); } .REVERSED { color:var(--info); }
+  .FAILED { color:var(--bad); } .INITIATED { color:var(--muted); }
+  form.pay { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  form.pay .full { grid-column:1 / -1; }
+  form.pay label { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+  .timeline { list-style:none; margin:0; padding:0 0 0 18px; border-left:2px solid var(--line); }
+  .timeline li { position:relative; padding:0 0 14px 14px; }
+  .timeline li::before { content:""; position:absolute; left:-24px; top:5px; width:10px; height:10px; border-radius:50%; background:var(--accent); border:2px solid var(--surface); }
+  .timeline li.bad::before { background:var(--bad); } .timeline li.warn::before { background:var(--warn); } .timeline li.ok::before { background:var(--ok); }
+  .timeline time { color:var(--muted); font-size:12px; display:block; }
+  .cause { background:color-mix(in srgb, var(--warn) 12%, transparent); border:1px solid var(--warn); border-radius:6px; padding:10px 12px; margin:12px 0; font-size:14px; }
+  .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .empty { color:var(--muted); padding:20px 16px; }
+  .toast { position:fixed; bottom:20px; right:20px; background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:6px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PayPulse</h1>
+  <span class="live" id="live" hidden>Live, refreshing every 3 seconds</span>
+  <span class="spacer"></span>
+  <span id="who" class="hint"></span>
+  <button id="logoutBtn" hidden>Sign out</button>
+</header>
+
+<form id="loginView" class="login" autocomplete="on">
+  <h2>Sign in</h2>
+  <input id="u" placeholder="Username" autocomplete="username" required>
+  <input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
+  <button class="primary" type="submit">Sign in</button>
+  <div class="error" id="loginError" role="alert"></div>
+  <div class="hint">Demo users: merchant1, merchant2, ops, admin (password is SEED_PASSWORD from your .env).</div>
+</form>
+
+<main id="app" hidden>
+  <div class="stats" id="stats" hidden></div>
+  <div class="grid">
+    <div style="display:grid; gap:20px;">
+      <section id="newPay" hidden>
+        <h2>New payment</h2>
+        <form class="pay pad" id="payForm">
+          <label>From account <input id="from" required></label>
+          <label>To account <input id="to" required></label>
+          <label>Amount <input id="amount" type="number" min="0.01" step="0.01" value="250.00" required></label>
+          <label>Bank behaviour
+            <select id="mode">
+              <option value="NONE">Bank answers normally</option>
+              <option value="BANK_TIMEOUT">Bank never answers (simulate failure)</option>
+            </select>
+          </label>
+          <div class="full"><button class="primary" type="submit">Send payment</button></div>
+        </form>
+      </section>
+      <section>
+        <h2>Payments <span class="spacer"></span><span class="hint" id="accts"></span></h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Transaction</th><th>From</th><th>To</th><th>Amount</th><th>Status</th><th>Updated</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="noRows" hidden>No payments yet. Send one to see it here.</div>
+      </section>
+    </div>
+    <section>
+      <h2>Payment detail</h2>
+      <div class="pad" id="detail"><span class="hint">Select a payment to see what happened to it.</span></div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let token = sessionStorage.getItem('pp_token');
+let roles = JSON.parse(sessionStorage.getItem('pp_roles') || '[]');
+let user = sessionStorage.getItem('pp_user') || '';
+let selected = null, timer = null;
+const isStaff = () => roles.includes('ADMIN') || roles.includes('OPS_ENGINEER');
+const canPay = () => roles.includes('ADMIN') || roles.includes('MERCHANT');
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(path, { ...opts, headers });
+  if (res.status === 401 && token) { signOut(); throw new Error('Session expired. Please sign in again.'); }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((body && (body.detail || body.title)) || res.statusText);
+  return body;
+}
+
+$('#loginView').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#loginError').textContent = '';
+  try {
+    const r = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) });
+    token = r.token; roles = r.roles; user = $('#u').value;
+    sessionStorage.setItem('pp_token', token); sessionStorage.setItem('pp_roles', JSON.stringify(roles)); sessionStorage.setItem('pp_user', user);
+    start();
+  } catch (err) { $('#loginError').textContent = err.message; }
+});
+
+async function signOut() {
+  try { if (token) await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }); } catch (_) {}
+  token = null; sessionStorage.clear(); clearInterval(timer);
+  $('#app').hidden = true; $('#loginView').hidden = false; $('#live').hidden = true;
+  $('#logoutBtn').hidden = true; $('#who').textContent = '';
+}
+$('#logoutBtn').addEventListener('click', signOut);
+
+function start() {
+  $('#loginView').hidden = true; $('#app').hidden = false; $('#live').hidden = false; $('#logoutBtn').hidden = false;
+  $('#who').textContent = user + ' (' + roles.join(', ') + ')';
+  $('#newPay').hidden = !canPay();
+  $('#stats').hidden = !isStaff();
+  refresh(); clearInterval(timer); timer = setInterval(refresh, 3000);
+}
+
+async function refresh() {
+  try {
+    const [pays, accts, stats] = await Promise.all([
+      api('/api/payments?limit=50'), api('/api/accounts'), isStaff() ? api('/api/stats') : Promise.resolve(null)
+    ]);
+    renderAccounts(accts); renderRows(pays); if (stats) renderStats(stats);
+    if (selected) loadDetail(selected, pays.find(p => p.txnId === selected));
+  } catch (e) { if (token) toast(e.message); }
+}
+
+function renderAccounts(a) {
+  $('#accts').textContent = a.map(x => x.accountNumber + ': ' + Number(x.balance).toLocaleString()).join('   ');
+  if (!$('#from').value && a.length) $('#from').value = a[0].accountNumber;
+  if (!$('#to').value) { const other = a.find(x => x.accountNumber !== $('#from').value); $('#to').value = other ? other.accountNumber : 'ACC-1002'; }
+}
+
+function renderStats(s) {
+  const items = [['Completed', s.COMPLETED], ['Awaiting bank', s.DEBITED], ['Reversed', s.REVERSED], ['Failed', s.FAILED]];
+  $('#stats').innerHTML = items.map(([k, v]) => `<div class="stat"><b>${esc(v ?? 0)}</b><span>${esc(k)}</span></div>`).join('');
+}
+
+function renderRows(pays) {
+  $('#noRows').hidden = pays.length > 0;
+  $('#rows').innerHTML = pays.map(p => `
+    <tr data-id="${esc(p.txnId)}" class="${p.txnId === selected ? 'sel' : ''}" tabindex="0">
+      <td>${esc(p.txnId)}</td><td>${esc(p.fromAccount)}</td><td>${esc(p.toAccount)}</td>
+      <td>${esc(Number(p.amount).toLocaleString(undefined,{minimumFractionDigits:2}))}</td>
+      <td><span class="badge ${esc(p.status)}">${esc(p.status)}</span></td>
+      <td>${esc(new Date(p.updatedAt).toLocaleTimeString())}</td></tr>`).join('');
+}
+
+$('#rows').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) { selected = tr.dataset.id; refresh(); } });
+$('#rows').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr'); if (tr) { selected = tr.dataset.id; refresh(); } } });
+
+const tone = t => ({ COMPLETED:'ok', REVERSED:'ok', STUCK_DETECTED:'bad', ESCALATED_TO_OPS:'bad', AUTO_REVERSE_REQUESTED:'warn' }[t] || '');
+
+async function loadDetail(id, p) {
+  let html = p ? `<div><b>${esc(p.txnId)}</b> <span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>
+    <div class="hint">${esc(p.fromAccount)} to ${esc(p.toAccount)}, ${esc(p.amount)} by ${esc(p.createdBy)}</div>` : '';
+  if (isStaff()) {
+    try {
+      const tl = await fetch('/processor/api/timeline/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + token } });
+      if (tl.ok) {
+        const d = await tl.json();
+        if (d.rootCause) html += `<div class="cause"><b>Why it got stuck:</b> ${esc(d.rootCause)}</div>`;
+        html += '<ul class="timeline" style="margin-top:14px">' + d.events.map(ev =>
+          `<li class="${tone(ev.type)}"><b>${esc(ev.type)}</b><time>${esc(new Date(ev.ts).toLocaleTimeString())}</time></li>`).join('') + '</ul>';
+      } else html += '<p class="hint">Timeline not available yet. Events may still be on their way.</p>';
+    } catch (_) { html += '<p class="hint">Timeline service unreachable.</p>'; }
+    if (p && p.status === 'DEBITED') html += `<div class="actions"><button class="danger" id="revBtn">Reverse payment</button></div>`;
+  }
+  $('#detail').innerHTML = html || '<span class="hint">Select a payment to see what happened to it.</span>';
+  const rb = $('#revBtn'); if (rb) rb.onclick = async () => {
+    try { await api('/api/payments/' + encodeURIComponent(id) + '/reverse', { method: 'POST', body: JSON.stringify({ reason: 'Manual reversal from dashboard' }) }); toast('Payment reversed'); refresh(); }
+    catch (e) { toast(e.message); }
+  };
+}
+
+$('#payForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/payments', { method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ fromAccount: $('#from').value.trim(), toAccount: $('#to').value.trim(), amount: $('#amount').value, failureMode: $('#mode').value }) });
+    selected = r.txnId; toast('Payment ' + r.txnId + ' sent'); refresh();
+  } catch (err) { toast(err.message); }
+});
+
+if (token) start();
+</script>
+</body>
+</html>
