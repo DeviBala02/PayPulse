@@ -1,0 +1,47 @@
+server:
+  port: 8081
+  shutdown: graceful
+
+spring:
+  application:
+    name: paypulse-processor
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://paypulse:ChangeMeMongo123@localhost:27018/paypulse?authSource=admin}
+      auto-index-creation: true     # creates the unique index on txnId at startup
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9094}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: paypulse-processor
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+paypulse:
+  jwt:
+    secret: ${JWT_SECRET}
+  sla:
+    seconds: ${SLA_SECONDS:30}
+    poll-ms: ${SLA_POLL_MS:5000}
+  remediation:
+    auto-reverse: ${AUTO_REVERSE:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
